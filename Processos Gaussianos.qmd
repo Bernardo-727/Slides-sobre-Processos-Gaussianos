@@ -1,0 +1,507 @@
+---
+Title: Processos Gaussianos
+Author: Bernardo Ferreira
+format: 
+    revealjs:
+        theme: blood
+        transition: slide
+        transition-speed: fast
+        embed-resources: true
+---
+
+# Regressão em Processos Gaussianos {.smaller}
+
+Bernardo Ferreira
+
+```{r}
+#| echo: false
+Paleta <- list(bg = "#222222", main = "#eeeeee", highlight = "#aa2233",bg2 = "#111111")
+colore_bg_plot <- function(cor=Paleta$bg2)
+{
+  rect(par("usr")[1],par("usr")[3],par("usr")[2],par("usr")[4],col = cor)
+}
+```
+
+##
+
+A publicação que escolhi para usar como base para apresentar foi:
+
+* [M. Ebden,arxiv,"Gaussian Processes for Regression: A Quick Introduction",2015,arXiv:1505.02965v2](https://arxiv.org/pdf/1505.02965)
+
+. . .
+
+Infelizmente, a publicação é razoavelmente densa e não teria um tamanho adequado para uma apresentação de 20 minutos.
+
+
+## Objetivo{.smaller}
+
+Minha intenção aqui é explorar a metodologia da regressão com processos gaussianos, e mostrar como ela se relaciona com conceitos bayesianos.
+
+Os métodos resultam em uma distribuição de probabilidades gaussiana para cada ponto no eixo x, o que pode criar
+gráficos como esse:
+
+. . .
+
+![](Processos%20Gaussianos.gif)
+
+## Como interpretar:{.smaller}
+
+Como o resultado final é uma distribuição normal para todos os infinitos pontos no eixo x, isso significa que existe
+uma função que representa a média dessas normais para cada ponto no eixo x.
+
+. . .
+
+![](Plot-da-media.png){}
+
+##
+
+Note que a média **interpola os pontos**! É possível adicionar ao modelo até chegar a resultados com médias que não interpolam, mas não vou chegar até esse ponto.
+
+. . .
+
+![](Exemplo%20sem%20interpolar.png){height="150%"}
+
+## 
+
+E por fim, como cada ponto também tem um desvio padrão diferente, a mesma coisa se aplica e assim cria o intervalo de credibilidade de $\approx$ 95% em vermelho.
+
+![](Media-e-desvios.png){width="150%"}
+
+
+## Definicao exata
+
+Processos gaussianos são processos estocásticos onde qualquer amostra coletada é considerada uma distribuição normal multivariada.
+
+$$
+\Large y_{x_1,x_2,\cdots,x_n} \sim \mathcal N(\mathbf{\mu},\Sigma)
+$$
+
+Porém, ao amostrar, o vetor de médias e a matriz de covariâncias precisam ser criados, e eles são criados através de uma função de média e uma de covariância.
+
+$$
+\Large Y \sim \mathcal{GP}(\mu(x),k(x,x'))
+$$
+
+##
+
+Usando métodos que a prova/justificativa deles fica acima do meu nível, é possível usar um processo gaussiano como uma **priori** e depois condicionar essa priori nas amostras para obter a **posteriori**.
+ 
+Essa posteriori é exatamente o resultado observado nos slides anteriores.
+
+##
+
+Gif mostrando a atualização da priori de um processo gaussiano com função de média $\mu(x)=0$ e a função de covariância fazendo com que o desvio padrão = 1 com relação a um único dado.
+
+![](Priori%20atualizando.gif)
+
+# Modelagem
+
+O modelo começa com um processo gaussiano sendo a priori. Então precisamos definir uma função para a média e uma função de covariâncias para a priori.
+
+## Funcao media{.smaller}
+
+A função de média é a parte menos sensível de escolher, e um padrão escolher $f(x) = 0$.
+
+Claro que isso ainda é um problema de modelagem, ou seja, se a situação demandar algo como: $f(x) = x$, é perfeitamente razoável usar ela como função média.
+
+```{r}
+#| echo: false
+
+par(mfrow=c(1,2),bg=Paleta$bg,col.axis=Paleta$main,
+col.main=Paleta$main,fg=Paleta$main,col.lab=Paleta$main,col.sub=Paleta$main)
+
+plot(0,type="n",xlim=c(-5,5),ylim=c(-2,2),xlab="",ylab="",
+main="f(x)=0",sub="")
+colore_bg_plot(Paleta$bg2)
+
+abline(h=0,col=Paleta$main)
+```
+
+## Funcao covariancia {.smaller}
+
+Essa é a parte com maior liberdade para ajuste no modelo.
+
+As propriedades que queremos cumprir são:
+
+:::{.incremental}
+* Covariância alta para pontos proximos
+* Covariância baixa ou até nula para pontos distantes 
+* Covariância igual à variância quando os pontos são iguais
+:::
+
+. . .
+
+A terceira propriedade é necessária por ela ser uma regra de como as covariâncias funcionam.
+
+Já as duas primeiras, de um certo modo, não são necessárias, mas elas são essenciais para trazer uma suavização ao modelo.
+
+
+##
+
+O modo em que essas propriedades criam a suavização é através do fato de que em uma função suave pontos próximos em x tendem a permanecer próximos em y:
+
+```{r}
+#| echo: false
+
+par(mfrow=c(1,2),bg=Paleta$bg,col.axis=Paleta$main,
+col.main=Paleta$main,fg=Paleta$main,col.lab=Paleta$main,col.sub=Paleta$main)
+
+plot(0,type="n",xlim=c(0,10),ylim=c(-2,12),xlab="",ylab="",
+main="Funcao suave",sub="5sin(x) + exp(0.25x)")
+colore_bg_plot(Paleta$bg2)
+curve(5*sin(x) + exp(0.25*x),from=0,to=10,col=Paleta$main,lwd=2,add=T)
+
+Weierstrass <- function(x,a=0.85,b=7,n=25)
+{
+    a <- a^c(1:n)
+    b <- b^c(1:n)
+    return(sum(a*cos(b*pi*x)))
+}
+
+weier <- Vectorize(Weierstrass)
+plot(0,type="n",xlim=c(-2.1,2.1),ylim=c(-4,4),xlab="",ylab="",
+main="Funcao nao suave",sub="Funcao weierstrass a=0.85,b=7,n=25")
+colore_bg_plot(Paleta$bg2)
+curve(weier,from=-2.1,to=2.1,col=Paleta$main,lwd=1,add=T,n=500)
+```
+
+##
+
+Ou seja, em uma função suave, um ponto está altamente correlacionado com outros pontos próximos a ele.
+
+Porém, nada garante que ele vai estar correlacionado com pontos distantes.
+
+```{r}
+#| echo: false
+
+par(mfrow=c(1,1),bg=Paleta$bg,col.axis=Paleta$main,
+col.main=Paleta$main,fg=Paleta$main,col.lab=Paleta$main,col.sub=Paleta$main)
+
+plot(0,type="n",xlim=c(1,3),ylim=c(4,8),xlab="",ylab="",main="",sub="")
+colore_bg_plot(Paleta$bg2)
+curve(5*sin(x) + exp(0.25*x),from=1,to=3,col=Paleta$main,lwd=3,add=T)
+points(c(1.5,2.0,2.5),5*sin(c(1.5,2,2.5)) + exp(0.25*c(1.5,2,2.5)),col=Paleta$main,cex=3,lwd=1.5)
+```
+
+## RBF kernel {.smaller}
+
+:::: {.columns}
+
+::: {.column width="40%"}
+A função mais popular é o kernel gaussiano (também chamado de RBF kernel).
+
+O motivo do nome fica evidente por se parecer à distribuição gaussiana em fórmula, mas acredito que não fica intuitivo enxergar assim.
+
+Vou justificar cada passo desse resultado como uma lista de coisas que queremos cumpridas.
+
+:::
+
+::: {.column width="60%"}
+$$
+k(x,x') = \sigma^2exp(-\frac{(x-x')^2}{L^2})
+$$
+
+![](Plot%20covariancias.gif){width="75%"}
+
+:::
+
+::::
+
+## {.smaller}
+
+Primeiro temos o quadrado da distância entre x e x' dividido por L.
+
+. . .
+
+$$
+\Large f(x,x') = \frac{(x-x')^2}{L^2}
+$$
+
+Isso é um valor que aumenta quanto maior for a distância entre os pontos x e x'.
+
+. . .
+
+L é um hiperparâmetro que ajusta a escala, diminuindo o valor final de $f(x,x')$ caso L seja grande.
+
+. . .
+
+Por enquanto, não cumprimos nada da lista de coisas desejadas.
+
+:::{style="color: red;"}
+* Covariância alta para pontos próximos
+* Covariância baixa ou até nula para pontos distantes 
+* Covariância igual à variância quando os pontos são iguais
+:::
+
+## 
+
+Depois, isso é colocado na função de decrescimento exponencial, uma função onde quanto maior for o valor da entrada, menor o valor da saída.
+
+. . .
+
+$$
+\Large g(x) = exp(-x)
+$$
+
+```{r}
+#| echo: false
+
+par(mfrow=c(1,1),bg=Paleta$bg,col.axis=Paleta$main,
+col.main=Paleta$main,fg=Paleta$main,col.lab=Paleta$main,col.sub=Paleta$main)
+plot(0,type="n",xlim=c(0,10),ylim=c(0,1),xlab="",ylab="")
+colore_bg_plot()
+curve(exp(-x),from=0,to=10,col=Paleta$main,lwd=2,add=T)
+```
+
+## {.smaller}
+
+Resultado atual:
+
+$$
+\Large g(f(x,x')) = exp(-\frac{(x-x')^2}{L^2})
+$$
+
+. . .
+
+Ele resulta em valores baixos quando x e x' são distantes.
+
+. . .
+
+E também resulta em valores "altos" quando x e x' são próximos.
+
+Vale ressaltar que todos os resultados dessa função estão entre 0 e 1.
+
+. . .
+
+Até o momento, cumprimos essas propriedades:
+
+:::{style="color: green;"}
+* Covariância alta para pontos próximos
+* Covariância baixa ou até nula para pontos distantes
+:::
+
+. . .
+
+Mas falta essa:
+
+:::{style="color: red;"}
+* Covariância igual à variância quando os pontos são iguais
+:::
+
+##
+
+Sabendo que $g(f(x,x)) = 1$, fica fácil cumprir a última propriedade que buscamos.
+
+$$
+\large g(f(x,x)) = exp(-\frac{0}{L^2}) = exp(0)=1
+$$
+
+. . .
+
+Podemos resolver isso apenas multiplicando pela variância: $\sigma^2$.
+
+. . .
+
+E então chegamos ao resultado já visto:
+
+$$
+\Large \boxed{\sigma^2exp(-\frac{(x-x')^2}{L^2})}
+$$
+
+##
+
+Ele cumpre todas as 3 propriedades que buscávamos, e tem 2 hiperparâmetros para qualquer ajuste extra no modelo.
+
+:::{style="color: green;"}
+* Covariância alta para pontos próximos
+* Covariância baixa ou até nula para pontos distantes
+* Covariância igual à variância quando os pontos são iguais
+:::
+
+# Recapitulando
+
+Antes de ir calcular diretamente a aposteriori, eu vou recapitular o que fizemos até agora e definir o que buscamos no caminho restante.
+
+##
+
+A priori é um processo gaussiano, onde ao colocarmos uma entrada x temos a média dela de acordo com a função média escolhida, e a variância igual ao hiperparâmetro $\sigma^2$ escolhido na função de covariância.
+
+```{r,width="200%"}
+#| echo: false
+
+par(mfrow=c(1,1),bg=Paleta$bg,col.axis=Paleta$main,
+col.main=Paleta$main,fg=Paleta$main,col.lab=Paleta$main,col.sub=Paleta$main)
+
+plot(0,type="n",xlab="",ylab="",ylim=c(-4,4),xlim=c(-5,5),sub="")
+colore_bg_plot()
+rect(-7,-2,7,2,col = "#aa223344")
+abline(h=c(-2,2),col=Paleta$highlight,lwd=2)
+abline(h=0,col=Paleta$main,lwd=3)
+```
+
+Plot da priori com I.C. $\approx$ 95%, com $\mu(x) = 0$ e $k(x,x')=1\cdot \exp(-\frac{(x-x')^2}{1^2})$.
+
+# Condicionando
+
+Não existe algum método de extrair a função de média ou do desvio padrão da posteriori em uma forma explícita.
+
+Mas podemos observar a média e desvio padrão da posteriori em vários pontos diferentes, isso é um vetor de pontos.
+
+## {.smaller}
+
+Então, no total, temos cinco vetores:
+
+. . .
+
+* O vetor da distribuição nos pontos que queremos observar vou definir como: $\mathbf y_1$ com dimensões nx1.
+
+. . .
+
+* O vetor com os pontos no eixo x que queremos observar vou definir como: $\mathbf x_1$ com dimensões nx1.
+
+. . .
+
+* O vetor da distribuição nos pontos da amostra vou definir como: $\mathbf y_2$ com dimensões qx1.
+
+. . .
+
+* O vetor dos pontos em x da amostra vou definir como: $\mathbf x_2$ com dimensões qx1.
+
+. . .
+
+* O vetor das amostras coletadas vou definir como: $\mathbf b$ com dimensões qx1.
+
+
+## 
+
+Mas o que motiva a ideia de condicionar esses pontos?
+
+. . .
+
+A distribuição conjunta de $\mathbf y_1$ com $\mathbf y_2$ é uma normal multivariada.
+
+. . .
+
+Então, quando condicionarmos o vetor $\mathbf y_1$ em $\mathbf y_2$ vamos ter uma normal multivariada com um novo vetor de médias (uma média para cada ponto de $\mathbf y_1$) e com uma nova matriz de covariâncias entre os pontos de $\mathbf y_1$.
+
+. . .
+
+E esse novo vetor de médias, e a raiz quadrada do vetor que é a diagonal principal dessa matriz, são o que buscamos.
+
+## Normal multivariada
+
+Por definição, sabemos que a distribuição conjunta entre $\mathbf y_1$ e $\mathbf y_2$ uma normal multivariada, onde $k = (n+q)$.
+
+$$
+\large \frac{exp(-\frac 12 \mathbf{(y-\vec\mu)^T\Sigma^{-1/2}(y-\vec\mu)})}{(2\pi)^{-k/2}|\mathbf \Sigma|^{1/2}}
+$$
+
+$$
+\Large \mathbf{Y} \sim \mathcal{N}(\vec\mu,\Sigma),\space \mathbf{Y=(y_1,y_2)} 
+$$
+
+##
+
+Vale relembrar que as médias dessa distribuição foram calculadas usando a função de média definida na priori, e a matriz de covariâncias foi criada usando a função de covariância também definida na priori.
+
+. . .
+
+Considere $x_{ij}$ como o j-ésimo elemento do vetor $\mathbf x_i$, exemplo: $x_{25}$ quinto elemento do vetor $\mathbf x_2$
+
+## Media
+
+$$
+ \begin{bmatrix}
+    \mu(x_{11})\\
+    \mu(x_{12})\\
+    \vdots\\
+    \mu(x_{1n})\\
+    \mu(x_{21})\\
+    \mu(x_{22})\\
+    \vdots \\
+    \mu(x_{2q})
+  \end{bmatrix}
+$$
+
+## Matriz covariancia
+
+$$
+\begin{bmatrix}
+    k(x_{11},x_{21}) & k(x_{11},x_{22}) & \cdots & k(x_{11},x_{2q}) \\
+    k(x_{12},x_{21}) & k(x_{12},x_{22}) & \cdots & k(x_{12},x_{2q}) \\
+    \vdots & \vdots & \ddots & \vdots\\
+    k(x_{1n},x_{21}) & k(x_{1n},x_{22}) & \cdots & k(x_{1n},x_{2q})
+  \end{bmatrix}
+$$
+
+
+##
+
+Buscamos condicionar uma multi-normal (n+q)-variada em um "pedaço" dela q-dimensional com valores: $\mathbf b$. Ou seja: $\mathbf y_1 | \mathbf y_2 = \mathbf b$
+
+. . .
+
+Para isso, preciso separar a matriz de covariâncias em partes:
+
+$$
+\Large \mathbf \Sigma =
+  \begin{bmatrix}
+    \Sigma_{11} & \Sigma_{12}\\
+    \Sigma_{21} & \Sigma_{22}\\
+  \end{bmatrix}
+$$
+
+Onde a matriz $\Sigma_{ij}$ significa a matriz de covariâncias entre os elementos do vetor i e o vetor j.
+
+##
+
+A definicao exata das matrizes do formato $\Sigma_{ij}$ é:
+
+$$
+\Large \Sigma_{ij} = \mathbb E[(\mathbf y_i - \vec\mu_i)(\mathbf y_j - \vec\mu_j)^t]
+$$
+
+Note que $\mathbf y_i$ não significa o índice i do vetor $\mathbf y$, e sim o i-ésimo vetor $\mathbf y$, ou i-ésima parte do total que era o vetor $\mathbf y$ que foi partido, e o mesmo vale para $\vec\mu_i$.
+
+##
+
+Agora, com essa definição em mãos, a nova média após o condicionamento vai ser:
+
+$$
+\Large \boxed{\mu_{novo} = \vec{\mu_1} + \Sigma_{12}\Sigma_{22}^{-1}(\mathbf b - \vec \mu_2)}
+$$
+
+Ele depende da matriz de covariâncias e dos resultados obtidos, por isso, até mesmo se a média escolhida na priori for não condizente com a realidade, ela ainda se adapta aos dados.
+
+## 
+
+E a nova matriz de covariâncias é dada pelo seguinte resultado:
+
+$$
+\Large \boxed{\Sigma_{nova} = \Sigma_{11} - \Sigma_{12}\Sigma_{22}^{-1}\Sigma_{21}}
+$$
+
+. . .
+
+Note que o método requer uma inversão da matriz $\Sigma_{22}$, ela é uma matriz $qxq$ (tamanho da amostra), e isso fica computacionalmente mais caro muito rapidamente.
+
+##
+
+Como o resultado fica com diferentes números de dimensões para o vetor de observações $\mathbf y_1$.
+
+![](n-dimensoes.gif)
+
+## Referencias extras
+
+* [Thomas Beckers,"An Introduction to Gaussian Process Models",arxiv,2021,arXiv:2102.05497v1](https://arxiv.org/pdf/2102.05497)
+
+* [Visualizacao interativa de processos gaussianos](https://apps.tbeckers.com/gpr/)
+
+* [Gaussian processes - Mutual Information (video do youtube)](https://www.youtube.com/watch?v=UBDgSHPxVME)
+
+# FIM
+(Com direito a um quadrinho **obrigatorio** do xkcd)
+
+##
+
+[![](frequentists_vs_bayesians.png)](xkcd.com/1132)
